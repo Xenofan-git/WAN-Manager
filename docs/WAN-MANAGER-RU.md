@@ -16,7 +16,7 @@ NetworkManager.
 
 Установка и настройка на **отдельной** системе:
 ```bash
-git clone -b feature/wan-manager https://github.com/Xenofan-git/WAN-Manager
+git clone https://github.com/Xenofan-git/WAN-Manager
 cd WAN-Manager
 sudo ./install.sh --with-web-ui
 sudoedit /etc/linux-dual-wan-failover/failover.conf

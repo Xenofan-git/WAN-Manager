@@ -508,7 +508,9 @@ class FailoverMetricsCollector:
         # and sparse updates, so use rollback journaling instead.
         cursor.execute("PRAGMA journal_mode=DELETE;")
         if cursor.fetchone()[0] != "delete":
-            raise sqlite3.OperationalError("Could not enable read-only compatible history DB")
+            raise sqlite3.OperationalError(
+                "Could not enable read-only compatible history DB"
+            )
         SQLITE_FILE.chmod(0o644)
 
         # Create failover events table (with v2.2.0 schema migration)
