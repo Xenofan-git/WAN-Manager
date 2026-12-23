@@ -25,7 +25,7 @@ from flask import Flask, Response, current_app, g, make_response, request
 
 from .. import config
 
-CSRF_COOKIE_NAME = "csrf_token"
+CSRF_COOKIE_NAME = "wan_manager_csrf"
 CSRF_HEADER_NAME = "X-CSRF-Token"
 _TOKEN_LENGTH_BYTES = 32
 

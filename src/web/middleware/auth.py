@@ -8,6 +8,7 @@ import logging
 import threading
 import time
 from datetime import timedelta
+from urllib.parse import urlsplit
 
 from flask import Flask, Response, g, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash
@@ -37,8 +38,30 @@ def _credentials() -> tuple[str, str] | None:
 def _form_csrf_valid() -> bool:
     cookie = request.cookies.get(CSRF_COOKIE_NAME, "")
     token = request.form.get("csrf_token", "")
-    return bool(cookie and token and len(token) <= 128 and
-                hmac.compare_digest(cookie.encode(), token.encode()) and _origin_allowed())
+    if not cookie or not token or len(token) > 128:
+        _logger.info("WAN Manager form CSRF: missing browser cookie or token")
+        return False
+    if not hmac.compare_digest(cookie.encode(), token.encode()):
+        _logger.info("WAN Manager form CSRF: token mismatch")
+        return False
+    if _origin_allowed():
+        return True
+    # Native HTTPS forms may omit Origin/Referer or send Origin: null due to
+    # browser privacy policy. Accept only browser-generated SAME-ORIGIN fetch
+    # metadata, an explicitly trusted Host, and the matching strict cookie.
+    # An explicit foreign Origin/Referer is never overridden.
+    origin = request.headers.get("Origin", "")
+    referer = request.headers.get("Referer", "")
+    try:
+        host = urlsplit("//" + request.host).hostname
+    except ValueError:
+        host = None
+    if (origin in ("", "null") and not referer
+            and request.headers.get("Sec-Fetch-Site") == "same-origin"
+            and host in config.CSRF_ALLOWED_HOSTS):
+        return True
+    _logger.info("WAN Manager form CSRF: origin/fetch metadata rejected")
+    return False
 
 
 def install_auth(app: Flask) -> None:
@@ -105,7 +128,7 @@ def install_auth(app: Flask) -> None:
         ), status))
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Referrer-Policy"] = "same-origin"
         response.headers["Content-Security-Policy"] = (
             "default-src 'self'; style-src 'self'; form-action 'self'; "
             "frame-ancestors 'none'; base-uri 'none'"

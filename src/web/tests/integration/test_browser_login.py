@@ -32,6 +32,7 @@ def test_styled_login_and_session(fresh_state):
         assert "WWW-Authenticate" not in res.headers
         res = client.get("/login", base_url=BASE)
         assert res.status_code == 200
+        assert res.headers["Referrer-Policy"] == "same-origin"
         assert 'name="password"' in res.get_data(as_text=True)
         assert 'name="csrf_token"' in res.get_data(as_text=True)
         assert "login.css" in res.get_data(as_text=True)
@@ -82,3 +83,18 @@ def test_origin_and_rate_limit(fresh_state):
         for _ in range(5):
             assert form(client, "wrong").status_code == 401
         assert form(client).status_code == 429
+
+def test_native_form_browser_metadata_and_csrf_namespace(fresh_state):
+    configure()
+    with create_app().test_client() as client:
+        client.set_cookie("csrf_token", "unrelated-panel-cookie", domain="localhost")
+        response = client.get("/login", base_url=BASE)
+        assert response.status_code == 200
+        assert CSRF_COOKIE_NAME == "wan_manager_csrf"
+        token = client.get_cookie(CSRF_COOKIE_NAME, domain="localhost").value
+        data = {"username":"admin","password":PASSWORD,"csrf_token":token}
+        assert client.post("/login", base_url=BASE, headers={"Origin":"null"}, data=data).status_code == 403
+        assert client.post("/login", base_url=BASE, headers={"Origin":"null","Sec-Fetch-Site":"cross-site"}, data=data).status_code == 403
+        assert client.post("/login", base_url=BASE, headers={"Origin":"https://evil.example","Sec-Fetch-Site":"same-origin"}, data=data).status_code == 403
+        assert client.post("/login", base_url=BASE, headers={"Origin":"null","Sec-Fetch-Site":"same-origin"}, data=data).status_code == 303
+        assert client.get("/api/state", base_url=BASE).status_code == 200
