@@ -117,9 +117,12 @@ def create_app(*, require_auth: bool = True) -> Flask:
         default_for_string=True,
         default=True,
     )
-    app.jinja_env.globals["iface_labels"] = config.INTERFACE_LABELS
-    app.jinja_env.globals["primary_label"] = config.PRIMARY_LABEL
-    app.jinja_env.globals["backup_label"] = config.BACKUP_LABEL
+    role_labels = {"Primary": "Основной", "Backup": "Резервный"}
+    app.jinja_env.globals["iface_labels"] = {
+        iface: role_labels.get(label, label) for iface, label in config.INTERFACE_LABELS.items()
+    }
+    app.jinja_env.globals["primary_label"] = role_labels.get(config.PRIMARY_LABEL, config.PRIMARY_LABEL)
+    app.jinja_env.globals["backup_label"] = role_labels.get(config.BACKUP_LABEL, config.BACKUP_LABEL)
     app.jinja_env.globals["primary_iface"] = config.PRIMARY_IFACE
     app.jinja_env.globals["backup_iface"] = config.BACKUP_IFACE
     app.jinja_env.globals["diag_interfaces"] = config.DIAG_INTERFACES

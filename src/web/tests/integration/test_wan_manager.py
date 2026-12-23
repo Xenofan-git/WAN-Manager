@@ -47,7 +47,7 @@ def test_live_mode_and_route_are_distinct(client, fresh_state):
     assert data["selection_mode"] == "primary"
     assert data["actual_wan"] == "backup"
     html = client.get("/api/state-html").get_data(as_text=True)
-    assert "switch pending" in html
+    assert "ожидается переключение" in html
 
 
 def test_collector_schema_has_scores_and_counters(client, fresh_state):
@@ -64,3 +64,22 @@ def test_collector_schema_has_scores_and_counters(client, fresh_state):
 
 def test_history_unavailable_is_not_empty_success(client):
     assert client.get("/api/history").status_code == 503
+
+def test_russian_dashboard_and_state_updates(client, fresh_state):
+    page = client.get("/").get_data(as_text=True)
+    for label in ('lang="ru"', "Режим подключения", "Настройки", "Журнал событий",
+                  "Диагностика", "Активный интернет-канал", "Задержка", "Автоматический"):
+        assert label in page
+    assert "dashboard.js?v=ru1" in page
+    for label in ("Connection mode", "Active WAN route", "Event History", "Manual Failback"):
+        assert label not in page
+    state = client.get("/api/state-html").get_data(as_text=True)
+    assert "Актуально" in state
+    assert state.count("Режим:") == 1
+    assert client.get("/api/state").get_json()["actual_wan"] == "primary"
+
+def test_russian_missing_state(client):
+    state = client.get("/api/state-html").get_data(as_text=True)
+    assert "Мониторинг не активен" in state
+    assert "Нет данных" in state
+    assert "1000000000000" not in state

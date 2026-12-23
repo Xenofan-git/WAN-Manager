@@ -76,7 +76,7 @@ def test_state_reports_quota_hard_block(client, fresh_state):
     assert client.get("/api/state").get_json()["quota_hard_block"] is False
     (fresh_state / "quota-block.nft").write_text("table inet ldwf_quota_block {}\n")
     assert client.get("/api/state").get_json()["quota_hard_block"] is True
-    assert "Backup link blocked" in client.get("/api/state-html").get_data(as_text=True)
+    assert "Резервный канал заблокирован" in client.get("/api/state-html").get_data(as_text=True)
 
 
 def test_force_failover_csrf_required(client, fresh_state, monkeypatch):

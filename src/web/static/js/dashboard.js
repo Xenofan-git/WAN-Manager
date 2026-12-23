@@ -39,10 +39,10 @@
     if (ts == null || ts === '') return '';
     if (typeof ts === 'number' || /^\d+$/.test(ts)) {
       const d = new Date(Number(ts) * 1000);
-      return isNaN(d.getTime()) ? String(ts) : d.toLocaleString();
+      return isNaN(d.getTime()) ? String(ts) : d.toLocaleString('ru-RU');
     }
     const d = parseSqliteTs(ts);
-    return d ? d.toLocaleString() : String(ts);
+    return d ? d.toLocaleString('ru-RU') : String(ts);
   }
 
   // Strip ANSI color escape codes from subprocess output.
@@ -59,7 +59,64 @@
   function eventBadge(type) {
     const t = String(type || 'other');
     const cls = EVENT_TYPE_CLASS[t] || 'badge-other';
-    return `<span class="badge ${cls}">${escapeHtml(t)}</span>`;
+    return `<span class="badge ${cls}">${escapeHtml(({failover: "На резервный", failback: "На основной", test: "Проверка", other: "Прочее"})[t] || t)}</span>`;
+  }
+
+
+  const CONFIG_HELP_RU = {
+  "FAILOVER_THRESHOLD_DOWN": "Порог оценки основного канала для переключения на резерв",
+  "FAILURE_THRESHOLD": "Число неудачных проверок подряд для переключения",
+  "RECOVERY_THRESHOLD": "Число успешных проверок подряд для возврата",
+  "EMERGENCY_THRESHOLD": "Порог оценки для экстренного переключения без ожидания серии проверок",
+  "ANTI_FLAPPING_DELAY": "Минимальный интервал между переключениями, сек",
+  "MIN_FAILBACK_SCORE": "Минимальная оценка основного канала для возврата после стабилизации",
+  "MIN_BACKUP_TIME": "Минимальное время на резервном канале до возврата, сек",
+  "MIN_STABLE_DURATION": "Минимальное время непрерывной стабильности основного канала, сек",
+  "STABILITY_RESET_THRESHOLD": "Порог оценки для записи сброса периода стабильности (не влияет на время возврата)",
+  "LATENCY_CRITICAL": "Критическая задержка, мс",
+  "LATENCY_WARNING": "Предупредительный порог задержки, мс",
+  "PACKET_LOSS_CRITICAL": "Критическая потеря пакетов, %",
+  "PACKET_LOSS_WARNING": "Предупредительный порог потери пакетов, %",
+  "EMERGENCY_FAILBACK_DNS_THRESHOLD_MS": "Порог времени DNS на резервном канале для экстренного возврата, мс",
+  "EMERGENCY_FAILBACK_MIN_BACKUP_TIME": "Минимальное время на резерве до экстренного возврата, сек"
+};
+  const REASON_RU = {score_based: 'По оценке качества', manual_failback: 'Ручной возврат на основной', manual_failover_force: 'Принудительное переключение на резерв', manual_select_primary: 'Ручной выбор основного', manual_select_backup: 'Ручной выбор резервного', instant_event: 'Событие сети', kernel_route_changed: 'Изменение системного маршрута', quota_block_failback: 'Лимит резервного канала', primary_no_carrier: 'Нет сигнала основного интерфейса', critical_packet_loss: 'Критическая потеря пакетов', emergency: 'Экстренное переключение', severely_degraded: 'Сильное ухудшение качества', failback: 'Восстановление основного канала'};
+  function formatResult(status, body) {
+    let data;
+    try { data = JSON.parse(body); } catch (_) {
+      if (status === 403) return 'Действие недоступно. Проверьте режим настройки панели и авторизацию.';
+      if (status === 401) return 'Сеанс завершён. Войдите снова.';
+      return 'Ответ сервера: HTTP ' + status;
+    }
+    if (!data || typeof data !== 'object') return 'Ответ сервера: HTTP ' + status;
+    const code = data.error || data.status;
+    if (status >= 400 && code === 'submitted') return 'Не удалось передать запрос службе.';
+    const known = {
+      submitted: 'Запрос принят. Ожидается выполнение службой мониторинга.',
+      applied: 'Настройки сохранены.',
+      noop: 'Изменение не требуется или недоступно в текущем состоянии.',
+      ok: 'Операция завершена.',
+      installed_but_restart_failed: 'Настройки сохранены, но службу не удалось перезапустить.',
+      invalid_mode: 'Недопустимый режим.',
+      backup_quota_blocked: 'Достигнут лимит трафика резервного канала.',
+      quota_hard_block: 'Переключение запрещено: достигнут лимит трафика резервного канала.',
+      state_missing: 'Состояние службы мониторинга недоступно.',
+      submission_failed: 'Не удалось передать запрос службе.',
+      restart_failed: 'Не удалось перезапустить мониторинг.',
+      empty_body: 'Нет данных для сохранения.',
+      validation_failed: 'Проверьте значения параметров.',
+      csrf_failed: 'Обновите страницу и повторите действие.',
+      authentication_required: 'Сеанс завершён. Войдите снова.',
+      administrator_not_configured: 'Администратор не настроен.',
+      invalid_input: 'Проверьте параметры запроса.',
+      error: 'Ошибка выполнения.',
+    };
+    if (code === 'cooldown') return 'Защита от частых переключений. Подождите ' + Number(data.remaining_seconds || 0) + ' сек.';
+    if (code === 'rate_limited') return 'Слишком частые запросы. Повторите через ' + Number(data.retry_after_seconds || 0) + ' сек.';
+    let message = known[code] || ('Ответ сервера: HTTP ' + status);
+    if (status >= 400 && data.detail && !known[code]) message += ' — ' + String(data.detail);
+    if (data.errors && typeof data.errors === 'object') message += ' ' + Object.keys(data.errors).join(', ');
+    return message;
   }
 
   // === /api/config — render JSON into the table body =====================
@@ -73,23 +130,23 @@
 
     const rows = [];
     for (const [key, spec] of Object.entries(payload.fields)) {
-      const helpText = escapeHtml(spec.help || '');
+      const helpText = escapeHtml(CONFIG_HELP_RU[key] || spec.help || '');
       const k = escapeHtml(key);
       const cur = spec.current === null
-        ? '<em class="muted">unset</em>'
+        ? '<em class="muted">не задано</em>'
         : escapeHtml(spec.current);
       rows.push(`
         <tr>
           <td><code>${k}</code><div class="muted">${helpText}</div></td>
           <td>${cur}</td>
-          <td><input type="number" data-key="${k}" min="${Number(spec.min)}" max="${Number(spec.max)}" aria-label="New value for ${k}" /></td>
+          <td><input type="number" data-key="${k}" min="${Number(spec.min)}" max="${Number(spec.max)}" aria-label="Новое значение ${k}" /></td>
           <td><span class="muted">[${Number(spec.min)}, ${Number(spec.max)}]</span></td>
         </tr>
       `);
     }
     rows.push(`
       <tr><td colspan="4">
-        <button id="config-apply" class="btn-warn" aria-label="Apply pending configuration changes">Apply non-empty changes</button>
+        <button id="config-apply" class="btn-warn" aria-label="Сохранить изменённые параметры">Сохранить настройки</button>
         <span id="config-result" class="muted"></span>
       </td></tr>
     `);
@@ -111,16 +168,16 @@
         changes[el.dataset.key] = Number(el.value);
       });
       const result = document.getElementById('config-result');
-      if (hasInvalid) { result.textContent = 'Some values are out of range. Fix highlighted fields.'; return; }
-      if (!Object.keys(changes).length) { result.textContent = 'No changes entered.'; return; }
-      if (!confirm('Apply ' + Object.keys(changes).length + ' config change(s) and restart failover-monitor?')) return;
+      if (hasInvalid) { result.textContent = 'Значения вне допустимого диапазона. Исправьте выделенные поля.'; return; }
+      if (!Object.keys(changes).length) { result.textContent = 'Изменения не внесены.'; return; }
+      if (!confirm('Сохранить изменения (параметров: ' + Object.keys(changes).length + ') и перезапустить мониторинг?')) return;
       const resp = await fetch('/api/config', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfCookie() },
         body: JSON.stringify(changes),
       });
       const text = await resp.text();
-      result.textContent = `[${resp.status}] ${text}`;
+      result.textContent = formatResult(resp.status, text);
     });
   };
 
@@ -129,18 +186,19 @@
   window.renderHistory = function (event) {
     const body = document.getElementById('history-body');
     if (event.detail.failed || !event.detail.xhr) {
-      body.innerHTML = '<tr><td colspan="5" class="muted">History unavailable; retrying.</td></tr>';
+      body.innerHTML = '<tr><td colspan="5" class="muted">Журнал недоступен; повторяем запрос.</td></tr>';
       return;
     }
     let payload;
     try { payload = JSON.parse(event.detail.xhr.responseText); } catch (e) { return; }
     if (!payload || !payload.events) return;
     if (!payload.events.length) {
-      body.innerHTML = '<tr><td colspan="5" class="muted">No events.</td></tr>';
+      body.innerHTML = '<tr><td colspan="5" class="muted">Нет событий.</td></tr>';
       return;
     }
     const rows = payload.events.slice(0, 100).map((ev) => {
-      const reason = ev.reason || '';
+      const rawReason = ev.reason || '';
+      const reason = REASON_RU[rawReason] || rawReason;
       // Failover Event-ID (Correlation-ID): reconstruct this failover across all
       // services. The title is a copy-ready grep command (logs live in files).
       const eid = ev.event_id || '';
@@ -152,7 +210,7 @@
           <td><time datetime="${escapeHtml(ev.timestamp || '')}">${escapeHtml(fmtTs(ev.timestamp))}</time></td>
           <td>${eventBadge(ev.event_type)}</td>
           <td>${escapeHtml(ev.from_interface || '–')} → ${escapeHtml(ev.to_interface || '–')}</td>
-          <td class="reason" title="${escapeHtml(reason)}"><code>${escapeHtml(reason)}</code></td>
+          <td class="reason" title="${escapeHtml(rawReason)}"><code>${escapeHtml(reason)}</code></td>
           ${traceCell}
         </tr>
       `;
@@ -173,10 +231,10 @@
     // previous text (or stays empty) on 403/409/429 and merely turns red — the
     // button reads as dead. Affects the CSRF-expiry (403) and rate-limit (429)
     // paths as much as the cooldown (409) one.
-    if (status >= 400 && event.detail.xhr) {
-      target.textContent = event.detail.xhr.responseText || `HTTP ${status}`;
+    if (event.detail.xhr) {
+      target.textContent = formatResult(status, event.detail.xhr.responseText);
     }
-    target.classList.add(status >= 400 ? 'error' : 'ok');
+    target.classList.add(status >= 400 || status === 207 ? 'error' : 'ok');
   });
 
   // === Diagnostics — POST + read SSE-style chunks via fetch+ReadableStream
@@ -190,9 +248,9 @@
       const target = document.getElementById('diag-target').value.trim();
       const iface = document.getElementById('diag-iface').value;
       const count = document.getElementById('diag-count').value;
-      if (!target) { out.textContent = 'Target required.'; return; }
+      if (!target) { out.textContent = 'Укажите адрес.'; return; }
 
-      out.textContent = `> ${tool} ${target} (${iface || 'default'} x${count})\n`;
+      out.textContent = `> ${tool} ${target} (${iface || 'по умолчанию'} x${count})\n`;
       runBtn.disabled = true;
 
       try {
@@ -202,7 +260,7 @@
           body: JSON.stringify({ target, iface, count: Number(count) }),
         });
         if (!resp.ok || !resp.body) {
-          out.textContent += `[error] HTTP ${resp.status}\n`;
+          out.textContent += `[Ошибка] HTTP ${resp.status}\n`;
           return;
         }
         const reader = resp.body.getReader();
@@ -219,15 +277,15 @@
             const lines = block.split('\n');
             for (const ln of lines) {
               if (ln.startsWith('data: '))            out.textContent += stripAnsi(ln.slice(6)) + '\n';
-              else if (ln.startsWith('event: end'))       out.textContent += '[end]\n';
-              else if (ln.startsWith('event: error'))     out.textContent += '[ERROR]\n';
-              else if (ln.startsWith('event: truncated')) out.textContent += '[truncated]\n';
+              else if (ln.startsWith('event: end'))       out.textContent += '[Завершено]\n';
+              else if (ln.startsWith('event: error'))     out.textContent += '[Ошибка]\n';
+              else if (ln.startsWith('event: truncated')) out.textContent += '[Вывод ограничен]\n';
             }
             out.scrollTop = out.scrollHeight;
           }
         }
       } catch (e) {
-        out.textContent += `[exception] ${e}\n`;
+        out.textContent += `[Ошибка] ${e}\n`;
       } finally {
         runBtn.disabled = false;
       }

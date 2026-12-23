@@ -10,61 +10,61 @@
          hx-get="/api/state-html"
          hx-trigger="load, every 5s"
          hx-swap="innerHTML"
-         aria-label="Live network state"
+         aria-label="Текущее состояние сети"
          aria-live="polite">
     {% include "_state_panel.html.j2" %}
 </section>
 
-<section class="controls" aria-label="Failover controls">
-    <h2>Connection mode</h2>
-    <p class="muted">Automatic chooses a healthy link. Manual pins the preferred operator until changed; kernel connectivity and quota safety remain in effect.</p>
+<section class="controls" aria-label="Управление каналами">
+    <h2>Режим подключения</h2>
+    <p class="muted">Автоматический режим выбирает доступный канал. Ручной режим сохраняет предпочтительного оператора до смены настройки; защита соединения и лимита трафика остаётся активной.</p>
     <div class="action-grid">
-        {% for mode, label in [('auto','Automatic'), ('primary', primary_label), ('backup', backup_label)] %}
+        {% for mode, label in [('auto','Автоматически'), ('primary', primary_label), ('backup', backup_label)] %}
         <button class="btn-primary action-btn"
                 hx-post="/api/mode/{{ mode }}"
-                hx-confirm="Select {{ label }} mode?"
+                hx-confirm="Выбрать режим «{{ label }}»?"
                 hx-target="#action-result" hx-swap="innerHTML">
             <span class="action-label">{{ label }}</span>
-            <span class="action-sub">{{ 'Automatic failover' if mode == 'auto' else 'Manual selection' }}</span>
+            <span class="action-sub">{{ 'Автопереключение' if mode == 'auto' else 'Ручной выбор' }}</span>
         </button>
         {% endfor %}
     </div>
     <details>
-      <summary>One-time actions and service control</summary>
+      <summary>Разовые операции и управление службой</summary>
       <div class="action-grid">
         <button id="failback-btn"
                 class="btn-primary action-btn"
                 hx-post="/api/failback"
-                hx-confirm="Trigger manual failback ({{ backup_label }} &rarr; {{ primary_label }})?"
+                hx-confirm="Вернуться на основной канал ({{ backup_label }} &rarr; {{ primary_label }})?"
                 hx-swap="innerHTML"
                 hx-target="#action-result"
-                aria-label="Manual failback to primary interface">
+                aria-label="Возврат на основной канал">
             <span class="action-icon" aria-hidden="true">&#x21bb;</span>
-            <span class="action-label">Manual Failback</span>
+            <span class="action-label">Возврат на основной</span>
             <span class="action-sub">{{ backup_label }} &rarr; {{ primary_label }}</span>
         </button>
 
         <button id="force-btn"
                 class="btn-danger action-btn"
                 hx-post="/api/force-failover"
-                hx-confirm="Force failover {{ primary_label }} &rarr; {{ backup_label }}? Traffic moves immediately."
+                hx-confirm="Принудительно переключить {{ primary_label }} &rarr; {{ backup_label }}? Маршрут трафика изменится."
                 hx-swap="innerHTML"
                 hx-target="#action-result"
-                aria-label="Force failover to backup interface (destructive)">
+                aria-label="Принудительное переключение на резервный канал">
             <span class="action-icon" aria-hidden="true">&#x26a1;</span>
-            <span class="action-label">Force Failover</span>
+            <span class="action-label">Переключить на резерв</span>
             <span class="action-sub">{{ primary_label }} &rarr; {{ backup_label }}</span>
         </button>
 
         <button id="restart-btn"
                 class="btn-secondary action-btn"
                 hx-post="/api/restart-monitor"
-                hx-confirm="Restart failover-monitor daemon? Active monitoring pauses briefly."
+                hx-confirm="Перезапустить мониторинг? Проверка каналов ненадолго приостановится."
                 hx-swap="innerHTML"
                 hx-target="#action-result"
-                aria-label="Restart failover-monitor service">
+                aria-label="Перезапустить службу мониторинга">
             <span class="action-icon" aria-hidden="true">&#x1f504;</span>
-            <span class="action-label">Restart Monitor</span>
+            <span class="action-label">Перезапустить мониторинг</span>
             <span class="action-sub">failover-monitor.service</span>
         </button>
     </div>
@@ -78,15 +78,15 @@
 
 <section class="config" aria-labelledby="config-heading">
     <details>
-        <summary id="config-heading">Configuration</summary>
-        <p class="muted">Whitelisted tunables. Apply triggers a daemon restart.</p>
+        <summary id="config-heading">Настройки</summary>
+        <p class="muted">Доступные параметры мониторинга. Сохранение перезапускает службу.</p>
         <table id="config-table">
             <thead>
-                <tr><th scope="col">Variable</th><th scope="col">Current</th><th scope="col">New</th><th scope="col">Range</th></tr>
+                <tr><th scope="col">Параметр</th><th scope="col">Текущее</th><th scope="col">Новое</th><th scope="col">Диапазон</th></tr>
             </thead>
             <tbody id="config-body" hx-get="/api/config" hx-trigger="load" hx-swap="innerHTML"
                    hx-on:htmx:after-request="renderConfigForm(event)">
-                <tr><td colspan="4" class="muted">Loading&hellip;</td></tr>
+                <tr><td colspan="4" class="muted">Загрузка&hellip;</td></tr>
             </tbody>
         </table>
     </details>
@@ -94,10 +94,10 @@
 
 <section class="history" aria-labelledby="history-heading">
     <details open>
-        <summary id="history-heading">Event History (last 30 days)</summary>
+        <summary id="history-heading">Журнал событий (последние 30 дней)</summary>
         <table>
             <thead>
-                <tr><th scope="col">Time</th><th scope="col">Type</th><th scope="col">From &rarr; To</th><th scope="col">Reason</th><th scope="col">Trace</th></tr>
+                <tr><th scope="col">Время</th><th scope="col">Тип</th><th scope="col">Откуда &rarr; Куда</th><th scope="col">Причина</th><th scope="col">ID события</th></tr>
             </thead>
             <tbody id="history-body"
                    hx-get="/api/history?days=30"
@@ -105,42 +105,42 @@
                    hx-swap="innerHTML"
                    hx-on:htmx:after-request="renderHistory(event)"
                    aria-live="polite">
-                <tr><td colspan="5" class="muted">Loading&hellip;</td></tr>
+                <tr><td colspan="5" class="muted">Загрузка&hellip;</td></tr>
             </tbody>
         </table>
     </details>
 </section>
 
 <section class="diagnostics" aria-labelledby="diag-heading">
-    <h2 id="diag-heading">Diagnostics</h2>
-    <p class="muted">Subprocess output is streamed via SSE. 30 s timeout, 64 KB output cap.</p>
+    <h2 id="diag-heading">Диагностика</h2>
+    <p class="muted">Результаты поступают в реальном времени. Тайм-аут 30 сек, до 64 КБ вывода.</p>
     <div class="diag-controls">
-        <label>Tool:
-            <select id="diag-tool" aria-label="Diagnostic tool">
+        <label>Инструмент:
+            <select id="diag-tool" aria-label="Инструмент диагностики">
                 <option value="ping">ping</option>
                 <option value="dig">dig</option>
                 <option value="traceroute">traceroute</option>
                 <option value="mtr">mtr</option>
             </select>
         </label>
-        <label>Interface:
-            <select id="diag-iface" aria-label="Network interface">
-                <option value="">(default)</option>
+        <label>Интерфейс:
+            <select id="diag-iface" aria-label="Сетевой интерфейс">
+                <option value="">(по умолчанию)</option>
                 {% for iface in diag_interfaces %}
                 <option value="{{ iface }}">{{ iface }}{% if iface_labels.get(iface) and iface_labels.get(iface) != iface %} &mdash; {{ iface_labels.get(iface) }}{% endif %}</option>
                 {% endfor %}
             </select>
         </label>
-        <label>Target:
-            <input type="text" id="diag-target" placeholder="example.com or 8.8.8.8" aria-label="Diagnostic target host" />
+        <label>Адрес:
+            <input type="text" id="diag-target" placeholder="example.com или 8.8.8.8" aria-label="Адрес для диагностики" />
         </label>
-        <label>Count:
-            <input type="number" id="diag-count" min="1" max="10" value="4" aria-label="Probe count" />
+        <label>Число запросов:
+            <input type="number" id="diag-count" min="1" max="10" value="4" aria-label="Количество запросов" />
         </label>
-        <button id="diag-run" class="btn-primary" aria-label="Run diagnostic">Run</button>
+        <button id="diag-run" class="btn-primary" aria-label="Запустить диагностику">Запустить</button>
     </div>
     <pre id="diag-output" class="diag-output" aria-live="polite"></pre>
 </section>
 
-<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js', v='ru1') }}"></script>
 {% endblock %}

@@ -1,40 +1,35 @@
 {# Server-rendered state panel — replaced every 5 s via hx-get + hx-swap=innerHTML on .state-panel #}
 {% set snap = snapshot %}
 {% set active_iface = snap.primary_interface if snap.actual_wan == 'primary' else (snap.backup_interface if snap.actual_wan == 'backup' else None) %}
-{% set active_label = iface_labels.get(active_iface, snap.actual_wan|upper) if active_iface else snap.actual_wan|upper %}
+{% set wan_ru = {'primary': 'Основной', 'backup': 'Резервный', 'unavailable': 'Нет данных'} %}
+{% set active_label = iface_labels.get(active_iface, wan_ru.get(snap.actual_wan, 'Нет данных')) if active_iface else 'Нет данных' %}
 <div class="state freshness-{{ snap.freshness }}">
 
     {# === Hero: most-prominent piece of the page === #}
     <div class="hero hero-{{ snap.actual_wan }}">
-        <span class="hero-label">Active WAN route</span>
+        <span class="hero-label">Активный интернет-канал</span>
         <strong class="hero-value">{{ active_label }}</strong>
         <span class="hero-meta">
-            {{ snap.actual_wan|upper }}{% if active_iface %} &middot; {{ active_iface }}{% endif %}
+            {{ wan_ru.get(snap.actual_wan, 'Нет данных') }}{% if active_iface %} &middot; {{ active_iface }}{% endif %}
         </span>
     </div>
 
-    <p class="mode-summary">Mode:
-      <strong>{{ 'Automatic' if snap.selection_mode == 'auto' else ('Manual · ' ~ (primary_label if snap.selection_mode == 'primary' else backup_label)) }}</strong>
-      {% if snap.selection_mode != 'auto' and snap.selection_mode != snap.actual_wan %}
-      <span class="muted"> · Selected link unavailable or switch pending; actual route shown above.</span>
-      {% endif %}
-    </p>
+
 
     {# === Freshness banner: only on missing/offline === #}
     {% if snap.freshness == 'missing' %}
     <div class="banner banner-error" role="alert">
-        <strong>&#9888; Daemon offline.</strong> {{ target_service }} is not writing state.
-        Restart with <code>sudo systemctl restart {{ target_service }}</code>.
+        <strong>&#9888; Мониторинг не активен.</strong> Служба {{ target_service }} не передаёт состояние.
+        Команда запуска: <code>sudo systemctl restart {{ target_service }}</code>.
     </div>
     {% endif %}
 
     {# === Backup-link quota hard block (nftables, quota-hard-block.sh) === #}
     {% if snap.quota_hard_block %}
     <div class="banner banner-warn" role="status">
-        <strong>🔒 Backup link blocked.</strong> The data quota is used up and nftables drops all
-        traffic via {{ iface_labels.get(snap.backup_interface, snap.backup_interface) }}.
-        Failover stays blocked until the next billing cycle.
-        Status: <code>nft list table inet ldwf_quota_block</code>
+        <strong>🔒 Резервный канал заблокирован.</strong> Лимит трафика исчерпан; nftables блокирует весь трафик через {{ iface_labels.get(snap.backup_interface, snap.backup_interface) }}.
+        Переключение на резерв недоступно до начала следующего расчётного периода.
+        Проверка: <code>nft list table inet ldwf_quota_block</code>
     </div>
     {% endif %}
 
@@ -48,68 +43,68 @@
                 {# Score: 80+ ok, 40+ warn, <40 error #}
                 {% set lvl = 'none' if m.score is none else ('ok' if m.score >= 80 else ('warn' if m.score >= 40 else 'error')) %}
                 <div class="metric metric-{{ lvl }}">
-                    <dt>Score</dt>
-                    <dd>{{ m.score if m.score is not none else 'N/A' }}</dd>
+                    <dt>Оценка</dt>
+                    <dd>{{ m.score if m.score is not none else '—' }}</dd>
                 </div>
                 <div class="metric metric-info">
-                    <dt>Quality</dt>
-                    <dd>{{ m.quality_score if m.quality_score is not none else 'N/A' }}</dd>
+                    <dt>Качество</dt>
+                    <dd>{{ m.quality_score if m.quality_score is not none else '—' }}</dd>
                 </div>
                 {% set lvl = 'none' if m.latency_ms is none else ('ok' if m.latency_ms <= 50 else ('warn' if m.latency_ms <= 150 else 'error')) %}
                 <div class="metric metric-{{ lvl }}">
-                    <dt>Latency</dt>
-                    <dd>{{ m.latency_ms if m.latency_ms is not none else 'N/A' }}<small>ms</small></dd>
+                    <dt>Задержка</dt>
+                    <dd>{{ m.latency_ms if m.latency_ms is not none else '—' }}<small> мс</small></dd>
                 </div>
                 {% set lvl = 'none' if m.packet_loss_pct is none else ('ok' if m.packet_loss_pct == 0 else ('warn' if m.packet_loss_pct < 5 else 'error')) %}
                 <div class="metric metric-{{ lvl }}">
-                    <dt>Loss</dt>
-                    <dd>{{ m.packet_loss_pct if m.packet_loss_pct is not none else 'N/A' }}<small>%</small></dd>
+                    <dt>Потери</dt>
+                    <dd>{{ m.packet_loss_pct if m.packet_loss_pct is not none else '—' }}<small>%</small></dd>
                 </div>
                 {% set lvl = 'none' if m.jitter_ms is none else ('ok' if m.jitter_ms <= 10 else ('warn' if m.jitter_ms <= 30 else 'error')) %}
                 <div class="metric metric-{{ lvl }}">
-                    <dt>Jitter</dt>
-                    <dd>{{ m.jitter_ms if m.jitter_ms is not none else 'N/A' }}<small>ms</small></dd>
+                    <dt>Джиттер</dt>
+                    <dd>{{ m.jitter_ms if m.jitter_ms is not none else '—' }}<small> мс</small></dd>
                 </div>
                 {# Streak counters: consecutive failed (F) / successful (R) checks.
                    Resets when the score crosses its threshold or on a WAN switch. #}
                 <div class="metric metric-info metric-counters"
-                     title="Consecutive failed (F) / successful (R) health checks. Resets on score-threshold cross or WAN switch.">
-                    <dt>F / R</dt>
+                     title="Последовательные неудачные и успешные проверки. Счётчики сбрасываются при пересечении порога или смене канала.">
+                    <dt>Сбои / успехи</dt>
                     <dd>
-                        <span class="counter counter-fail" aria-label="consecutive failed checks">{{ m.failures if m.failures is not none else '&ndash;' }}</span>
+                        <span class="counter counter-fail" aria-label="Неудачные проверки подряд">{{ m.failures if m.failures is not none else '—' }}</span>
                         <span class="counter-sep" aria-hidden="true">/</span>
-                        <span class="counter counter-recover" aria-label="consecutive successful checks">{{ m.recoveries if m.recoveries is not none else '&ndash;' }}</span>
+                        <span class="counter counter-recover" aria-label="Успешные проверки подряд">{{ m.recoveries if m.recoveries is not none else '—' }}</span>
                     </dd>
                 </div>
                 {% set lvl = 'none' if m.dns_time_ms is none else ('ok' if m.dns_time_ms <= 100 else ('warn' if m.dns_time_ms <= 300 else 'error')) %}
                 <div class="metric metric-{{ lvl }}">
                     <dt>DNS</dt>
-                    <dd>{{ m.dns_time_ms if m.dns_time_ms is not none else 'N/A' }}<small>ms</small></dd>
+                    <dd>{{ m.dns_time_ms if m.dns_time_ms is not none else '—' }}<small> мс</small></dd>
                 </div>
                 {% set lvl = 'none' if m.http_time_ms is none else ('ok' if m.http_time_ms <= 200 else ('warn' if m.http_time_ms <= 500 else 'error')) %}
                 <div class="metric metric-{{ lvl }}">
                     <dt>HTTP</dt>
-                    <dd>{{ m.http_time_ms if m.http_time_ms is not none else 'N/A' }}<small>ms</small></dd>
+                    <dd>{{ m.http_time_ms if m.http_time_ms is not none else '—' }}<small> мс</small></dd>
                 </div>
             </dl>
         </article>
         {% endfor %}
     </div>
 
-    <p class="mode-summary">Mode:
-      <strong>{{ 'Automatic' if snap.selection_mode == 'auto' else ('Manual · ' ~ (primary_label if snap.selection_mode == 'primary' else backup_label)) }}</strong>
+    <p class="mode-summary">Режим:
+      <strong>{{ 'Автоматический' if snap.selection_mode == 'auto' else ('Ручной · ' ~ (primary_label if snap.selection_mode == 'primary' else backup_label)) }}</strong>
       {% if snap.selection_mode != 'auto' and snap.selection_mode != snap.actual_wan %}
-      <span class="muted"> · Selected link unavailable or switch pending; actual route shown above.</span>
+      <span class="muted"> · Выбранный канал недоступен или ожидается переключение; фактический маршрут указан выше.</span>
       {% endif %}
     </p>
 
     {# === Freshness meta footer === #}
     <div class="freshness-meta">
-        <span class="badge badge-{{ snap.freshness }}">{{ snap.freshness }}</span>
+        <span class="badge badge-{{ snap.freshness }}">{{ {"fresh": "Актуально", "stale": "Устарело", "missing": "Нет данных"}.get(snap.freshness, "Нет данных") }}</span>
         <span class="muted">
-            <span title="Age of the daemon state file (written by {{ target_service }} each loop tick)">monitor {{ snap.state_age_seconds }} s</span>
+            <span title="Время с последнего обновления состояния службой {{ target_service }}">Мониторинг: {{ (snap.state_age_seconds|string ~ " сек") if snap.state_age_seconds < 1000000000000 else "—" }}</span>
             &middot;
-            <span title="Age of the Prometheus quality file (written by the metrics-collector service)">metrics {{ snap.prom_age_seconds }} s</span>
+            <span title="Время с последнего обновления показателей качества">Показатели: {{ (snap.prom_age_seconds|string ~ " сек") if snap.prom_age_seconds < 1000000000000 else "—" }}</span>
         </span>
     </div>
 </div>
