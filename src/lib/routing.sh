@@ -398,6 +398,17 @@ _swap_primary_metric() {
         return 0
     fi
 
+    # NetworkManager can withdraw the default route while Ethernet carrier is
+    # still up (connection down, DHCP lease lost). If the backup already wins,
+    # do not recreate an unreachable primary gateway. The profile metric is
+    # persisted above and the caller still verifies end-to-end backup traffic.
+    if [[ "$to_metric" == "${PRIMARY_METRIC_DEMOTED:-500}" ]] &&
+       [[ -z "$(ip -4 route show default dev "$iface" 2>/dev/null)" ]] &&
+       [[ "$(ip -4 route get 8.8.8.8 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="dev"){print $(i+1);exit}}')" == "${BACKUP_IFACE:-lte0}" ]]; then
+        log "INFO" "Primary has no default route and backup already selected; skipping unreachable primary route"
+        return 0
+    fi
+
     # Step 3: Swap kernel route (del all for this interface, add with target metric)
     # Get current gateway from routing table (may differ from config after DHCP)
     local current_gw

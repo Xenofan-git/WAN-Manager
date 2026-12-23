@@ -91,7 +91,7 @@ NoNewPrivileges=false
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=read-only
-ReadOnlyPaths=/usr/local/lib/linux-dual-wan-failover /etc/linux-dual-wan-failover/failover.conf
+ReadOnlyPaths=-/etc/linux-dual-wan-failover/web-auth.json /usr/local/lib/linux-dual-wan-failover /etc/linux-dual-wan-failover/failover.conf
 ReadWritePaths=/var/lib/failover-web /var/log/linux-dual-wan-failover /run/linux-dual-wan-failover /etc/linux-dual-wan-failover
 ProtectControlGroups=true
 

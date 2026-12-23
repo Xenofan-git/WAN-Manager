@@ -493,7 +493,7 @@ class FailoverMetricsCollector:
         Schema migration: Uses ALTER TABLE IF NOT EXISTS for new columns to handle
         upgrades from v2.1.0 → v2.2.0 without breaking existing databases.
 
-        Performance: Enables WAL mode for better concurrency and crash recovery.
+        Uses a rollback journal so unprivileged Web-UI readers need no WAL/SHM write access.
 
         Raises:
             sqlite3.Error: If database initialization fails (logged, not raised)
@@ -503,12 +503,13 @@ class FailoverMetricsCollector:
         conn = sqlite3.connect(str(SQLITE_FILE))
         cursor = conn.cursor()
 
-        # Enable WAL mode for better performance and crash recovery
-        # WAL = Write-Ahead Logging (SQLite Best Practice 2025)
-        cursor.execute("PRAGMA journal_mode=WAL;")
-        wal_mode = cursor.fetchone()[0]
-        if wal_mode == "wal":
-            logger.info("SQLite WAL mode enabled")
+        # The Web-UI is intentionally read-only. WAL can require shared-memory
+        # writes after all connections close; the collector has one writer
+        # and sparse updates, so use rollback journaling instead.
+        cursor.execute("PRAGMA journal_mode=DELETE;")
+        if cursor.fetchone()[0] != "delete":
+            raise sqlite3.OperationalError("Could not enable read-only compatible history DB")
+        SQLITE_FILE.chmod(0o644)
 
         # Create failover events table (with v2.2.0 schema migration)
         cursor.execute("""

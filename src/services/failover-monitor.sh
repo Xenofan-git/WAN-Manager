@@ -94,6 +94,8 @@ set -u
 source "${LIB_DIR}/config.sh" || exit 1
 load_failover_config
 readonly RUNTIME_DIR
+# shellcheck source=../lib/selection.sh
+source "${LIB_DIR}/selection.sh" || exit 1
 
 # Initialize state paths
 init_state_paths
@@ -678,6 +680,7 @@ Failback-Status: Warte auf Stability-Requirements." \
 # Process instant failover request (called from main loop, not signal handler)
 # v4.2.0 FIX: Cache invalidation for BOTH interfaces + improved edge-case logic
 process_instant_failover_request() {
+    [[ "$(read_wan_mode)" == "auto" ]] || return 0
     # Get FRESH scores for BOTH interfaces
     local eth0_score
     eth0_score=$(calculate_interface_score "$PRIMARY_IFACE")
@@ -743,32 +746,49 @@ process_manual_action_request() {
         return 0
     fi
 
-    local payload action request_id ts
+    local payload action request_id ts claimed
+    claimed=$(mktemp "${WAN_STATE_DIR}/manual-claim.XXXXXX") || return 0
+    if ! mv -T "$MANUAL_ACTION_FILE" "$claimed"; then
+        rm -f "$claimed"
+        return 0
+    fi
+    # Open only the atomically claimed regular file, never a symlink.
+    if [[ -L "$claimed" || ! -f "$claimed" ]]; then
+        rm -f "$claimed"
+        return 0
+    fi
     # Cap the file size so a runaway/malicious writer cannot stall the daemon.
-    payload=$(head -c 4096 "$MANUAL_ACTION_FILE" 2>/dev/null) \
-        || { rm -f "$MANUAL_ACTION_FILE"; return 0; }
+    payload=$(head -c 4096 "$claimed" 2>/dev/null) \
+        || { rm -f "$claimed"; return 0; }
     action=$(printf '%s' "$payload" | jq -r '.action // empty' 2>/dev/null)
     request_id=$(printf '%s' "$payload" | jq -r '.request_id // empty' 2>/dev/null)
     ts=$(printf '%s' "$payload" | jq -r '.ts // 0' 2>/dev/null)
 
     if [[ -z "$action" || -z "$request_id" ]]; then
         log_warning "Manual action payload invalid (missing action/request_id), discarding"
-        rm -f "$MANUAL_ACTION_FILE"
+        rm -f "$claimed"
         return 0
     fi
 
+    # Never evaluate an untrusted JSON string as Bash arithmetic.
+    if [[ ! "$ts" =~ ^[0-9]{1,12}$ || ! "$request_id" =~ ^[A-Za-z0-9_-]{1,64}$ ]]; then
+        log_warning "Invalid manual action timestamp or identifier"
+        rm -f "$claimed"
+        return 0
+    fi
     # Freshness window — anything older than 30 s is suspicious (replay or stale tab).
     # Future timestamps (clock skew or attacker) are also rejected.
     local now
     now=$(date +%s)
+    ts=$((10#$ts))
     if (( now - ts > MANUAL_ACTION_MAX_AGE_SECONDS )); then
         log_warning "Manual action expired (age $((now - ts))s > ${MANUAL_ACTION_MAX_AGE_SECONDS}s), discarding $request_id"
-        rm -f "$MANUAL_ACTION_FILE"
+        rm -f "$claimed"
         return 0
     fi
     if (( ts > now + 60 )); then
         log_warning "Manual action ts in the future (ts=$ts now=$now), discarding $request_id"
-        rm -f "$MANUAL_ACTION_FILE"
+        rm -f "$claimed"
         return 0
     fi
 
@@ -776,7 +796,7 @@ process_manual_action_request() {
     if [[ -f "$MANUAL_ACTION_PROCESSED_IDS_FILE" ]] && \
        grep -qFx "$request_id" "$MANUAL_ACTION_PROCESSED_IDS_FILE" 2>/dev/null; then
         log_info "Manual action $request_id already processed, ignoring (idempotency)"
-        rm -f "$MANUAL_ACTION_FILE"
+        rm -f "$claimed"
         return 0
     fi
 
@@ -785,6 +805,15 @@ process_manual_action_request() {
     backup_score=$(calculate_interface_score "$BACKUP_IFACE")
 
     case "$action" in
+        select_auto|select_primary|select_backup)
+            if [[ "$action" == "select_backup" ]] && _backup_quota_blocked; then
+                log_warning "Manual backup selection refused: quota hard block"
+            elif write_wan_mode "${action#select_}"; then
+                log_notice "WAN selection mode: ${action#select_}"
+            else
+                log_error "Could not persist WAN selection mode"
+            fi
+            ;;
         failback)
             if [[ "$current_wan" != "backup" ]]; then
                 log_warning "Manual failback requested ($request_id) but already on primary — no-op"
@@ -816,7 +845,7 @@ process_manual_action_request() {
             > "${MANUAL_ACTION_PROCESSED_IDS_FILE}.tmp" 2>/dev/null \
             && mv "${MANUAL_ACTION_PROCESSED_IDS_FILE}.tmp" "$MANUAL_ACTION_PROCESSED_IDS_FILE"
     fi
-    rm -f "$MANUAL_ACTION_FILE"
+    rm -f "$claimed"
     return 0
 }
 
@@ -1134,6 +1163,13 @@ is_critical_packet_loss() {
 
     # Check if packet loss exceeds critical threshold (using awk for reliability)
     if awk "BEGIN { exit !($packet_loss > $CRITICAL_PACKET_LOSS) }"; then
+        # A collector sample may pre-date a completed recovery even if its file
+        # is still within the configured maximum age. Confirm before bypassing
+        # the ordinary consecutive-failure gates.
+        packet_loss=$(measure_packet_loss "$interface" 8.8.8.8 3)
+        if ! awk -v loss="$packet_loss" -v limit="$CRITICAL_PACKET_LOSS" 'BEGIN {exit !(loss+0 > limit+0)}'; then
+            return 1
+        fi
         log_warning "CRITICAL: Packet loss on $interface is ${packet_loss}% (threshold: ${CRITICAL_PACKET_LOSS}%)"
 
         # Send Mattermost alert (with error handling)
@@ -1153,6 +1189,41 @@ Checking backup interface for failover..." \
     fi
 
     return 1  # False - OK
+}
+
+# The kernel can change the best route before a signal or completed transaction.
+# Reconcile only the two managed interfaces; do not seize an unrelated route.
+reconcile_kernel_wan() {
+    local actual
+    actual=$(ip -4 route get 8.8.8.8 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="dev"){print $(i+1);exit}}')
+    case "$actual" in
+        "$PRIMARY_IFACE") save_state "actual_wan" primary ;;
+        "$BACKUP_IFACE") save_state "actual_wan" backup ;;
+        *) save_state "actual_wan" unavailable; return 0 ;;
+    esac
+    if [[ "$current_wan" == "primary" && "$actual" == "$BACKUP_IFACE" ]]; then
+        perform_failover "$PRIMARY_IFACE" "$BACKUP_IFACE" "kernel_route_changed" || true
+    elif [[ "$current_wan" == "backup" && "$actual" == "$PRIMARY_IFACE" ]]; then
+        perform_failover "$BACKUP_IFACE" "$PRIMARY_IFACE" "kernel_route_changed" || true
+    fi
+}
+
+enforce_manual_wan() {
+    local mode="$1" target old reason
+    if [[ "$mode" == "primary" ]]; then
+        target="$PRIMARY_IFACE"; old="$BACKUP_IFACE"; reason=manual_failback
+    else
+        target="$BACKUP_IFACE"; old="$PRIMARY_IFACE"; reason=manual_failover_force
+        _backup_quota_blocked && return 0
+    fi
+    [[ "$current_wan" == "$mode" ]] && return 0
+    # Keep automatic score decisions off in manual mode, but do not attempt
+    # to install a route via a disconnected interface.
+    [[ "$(get_connection_score "$target")" -gt 0 ]] || return 0
+    if ! ip -4 route show default dev "$target" | grep -q '^default'; then
+        return 0
+    fi
+    perform_failover "$old" "$target" "$reason" || true
 }
 
 # Check if failover is needed (v4.1.1 #3: Decoupled orchestrator)
@@ -1178,6 +1249,13 @@ check_failover_conditions() {
         else
             log_warning "Backup blocked by quota and $PRIMARY_IFACE has no carrier — no usable WAN path"
         fi
+        return 0
+    fi
+
+    local mode
+    mode=$(read_wan_mode)
+    if [[ "$mode" != "auto" ]]; then
+        enforce_manual_wan "$mode"
         return 0
     fi
 
@@ -1478,6 +1556,7 @@ main() {
         # If failover-web is not deployed, MANUAL_ACTION_FILE never exists and
         # this is a cheap stat() per loop.
         process_manual_action_request
+        reconcile_kernel_wan
 
         # v4.1.1 #8: Centralized score refresh (prevents duplication)
         refresh_interface_scores
@@ -1502,6 +1581,7 @@ main() {
 
         # Check failover conditions
         check_failover_conditions
+        reconcile_kernel_wan
 
         # Performance-stats log removed: cache/event counters live inside
         # $(...) command-substitution subshells and were provably always zero.

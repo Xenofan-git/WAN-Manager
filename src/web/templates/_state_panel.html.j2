@@ -1,17 +1,24 @@
 {# Server-rendered state panel — replaced every 5 s via hx-get + hx-swap=innerHTML on .state-panel #}
 {% set snap = snapshot %}
-{% set active_iface = snap.primary_interface if snap.current_wan == 'primary' else (snap.backup_interface if snap.current_wan == 'backup' else None) %}
-{% set active_label = iface_labels.get(active_iface, snap.current_wan|upper) if active_iface else snap.current_wan|upper %}
+{% set active_iface = snap.primary_interface if snap.actual_wan == 'primary' else (snap.backup_interface if snap.actual_wan == 'backup' else None) %}
+{% set active_label = iface_labels.get(active_iface, snap.actual_wan|upper) if active_iface else snap.actual_wan|upper %}
 <div class="state freshness-{{ snap.freshness }}">
 
     {# === Hero: most-prominent piece of the page === #}
-    <div class="hero hero-{{ snap.current_wan }}">
-        <span class="hero-label">Current WAN</span>
+    <div class="hero hero-{{ snap.actual_wan }}">
+        <span class="hero-label">Active WAN route</span>
         <strong class="hero-value">{{ active_label }}</strong>
         <span class="hero-meta">
-            {{ snap.current_wan|upper }}{% if active_iface %} &middot; {{ active_iface }}{% endif %}
+            {{ snap.actual_wan|upper }}{% if active_iface %} &middot; {{ active_iface }}{% endif %}
         </span>
     </div>
+
+    <p class="mode-summary">Mode:
+      <strong>{{ 'Automatic' if snap.selection_mode == 'auto' else ('Manual · ' ~ (primary_label if snap.selection_mode == 'primary' else backup_label)) }}</strong>
+      {% if snap.selection_mode != 'auto' and snap.selection_mode != snap.actual_wan %}
+      <span class="muted"> · Selected link unavailable or switch pending; actual route shown above.</span>
+      {% endif %}
+    </p>
 
     {# === Freshness banner: only on missing/offline === #}
     {% if snap.freshness == 'missing' %}
@@ -34,7 +41,7 @@
     {# === Interface cards === #}
     <div class="iface-grid">
         {% for iface, m in snap.interfaces.items() %}
-        {% set is_active = (iface == snap.primary_interface and snap.current_wan == 'primary') or (iface == snap.backup_interface and snap.current_wan == 'backup') %}
+        {% set is_active = (iface == snap.primary_interface and snap.actual_wan == 'primary') or (iface == snap.backup_interface and snap.actual_wan == 'backup') %}
         <article class="iface iface-{{ m.role or 'unknown' }}{% if is_active %} active{% endif %}">
             <h3 class="iface-title">{{ iface_labels.get(iface, iface) }}</h3>
             <dl class="metrics">
@@ -88,6 +95,13 @@
         </article>
         {% endfor %}
     </div>
+
+    <p class="mode-summary">Mode:
+      <strong>{{ 'Automatic' if snap.selection_mode == 'auto' else ('Manual · ' ~ (primary_label if snap.selection_mode == 'primary' else backup_label)) }}</strong>
+      {% if snap.selection_mode != 'auto' and snap.selection_mode != snap.actual_wan %}
+      <span class="muted"> · Selected link unavailable or switch pending; actual route shown above.</span>
+      {% endif %}
+    </p>
 
     {# === Freshness meta footer === #}
     <div class="freshness-meta">

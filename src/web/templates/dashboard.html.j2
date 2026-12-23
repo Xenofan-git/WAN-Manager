@@ -1,6 +1,7 @@
 {% extends "base.html.j2" %}
 
 {% block content %}
+<header><h1>WAN Manager</h1></header>
 <section class="state-panel"
          hx-get="/api/state-html"
          hx-trigger="load, every 5s"
@@ -11,7 +12,22 @@
 </section>
 
 <section class="controls" aria-label="Failover controls">
+    <h2>Connection mode</h2>
+    <p class="muted">Automatic chooses a healthy link. Manual pins the preferred operator until changed; kernel connectivity and quota safety remain in effect.</p>
     <div class="action-grid">
+        {% for mode, label in [('auto','Automatic'), ('primary', primary_label), ('backup', backup_label)] %}
+        <button class="btn-primary action-btn"
+                hx-post="/api/mode/{{ mode }}"
+                hx-confirm="Select {{ label }} mode?"
+                hx-target="#action-result" hx-swap="innerHTML">
+            <span class="action-label">{{ label }}</span>
+            <span class="action-sub">{{ 'Automatic failover' if mode == 'auto' else 'Manual selection' }}</span>
+        </button>
+        {% endfor %}
+    </div>
+    <details>
+      <summary>One-time actions and service control</summary>
+      <div class="action-grid">
         <button id="failback-btn"
                 class="btn-primary action-btn"
                 hx-post="/api/failback"
@@ -49,6 +65,7 @@
         </button>
     </div>
 
+    </details>
     <pre id="action-result"
          class="result"
          role="status"

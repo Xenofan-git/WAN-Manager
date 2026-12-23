@@ -127,8 +127,11 @@
   // === /api/history — render JSON into the table body ====================
 
   window.renderHistory = function (event) {
-    if (event.detail.failed || !event.detail.xhr) return;
     const body = document.getElementById('history-body');
+    if (event.detail.failed || !event.detail.xhr) {
+      body.innerHTML = '<tr><td colspan="5" class="muted">History unavailable; retrying.</td></tr>';
+      return;
+    }
     let payload;
     try { payload = JSON.parse(event.detail.xhr.responseText); } catch (e) { return; }
     if (!payload || !payload.events) return;

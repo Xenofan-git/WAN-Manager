@@ -101,7 +101,7 @@ def test_force_failover_rejects_when_already_on_backup(client, fixtures_dir, mon
     (fixtures_dir / "wan_quality.prom").write_text("wan_latency_milliseconds{interface=\"eth0\"} 5\n")
 
     from web.app import create_app
-    app = create_app()
+    app = create_app(require_auth=False)
     app.config["TESTING"] = True
     with app.test_client() as c:
         _patch_alerts(monkeypatch)

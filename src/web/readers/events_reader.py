@@ -25,6 +25,10 @@ from .. import config
 _logger = logging.getLogger("failover_web.events_reader")
 
 
+class HistoryUnavailable(RuntimeError):
+    """The database could not be read; distinct from an empty history."""
+
+
 def _open_ro() -> sqlite3.Connection:
     """Open the events database read-only via SQLite URI."""
     uri = f"file:{config.EVENTS_DB}?mode=ro&immutable=0"
@@ -74,10 +78,10 @@ def list_events(days: int = 30, limit: int = 1000) -> list[dict[str, Any]]:
         conn = _open_ro()
     except sqlite3.OperationalError as exc:
         _logger.warning(
-            "events DB unreadable at %s: %s — returning empty event list",
+            "events DB unreadable at %s: %s",
             config.EVENTS_DB, exc,
         )
-        return []
+        raise HistoryUnavailable from exc
 
     try:
         conn.row_factory = sqlite3.Row
@@ -88,9 +92,9 @@ def list_events(days: int = 30, limit: int = 1000) -> list[dict[str, Any]]:
         return [dict(row) for row in cur.fetchall()]
     except sqlite3.OperationalError as exc:
         _logger.warning(
-            "events query failed against %s: %s — returning empty event list",
+            "events query failed against %s: %s",
             config.EVENTS_DB, exc,
         )
-        return []
+        raise HistoryUnavailable from exc
     finally:
         conn.close()

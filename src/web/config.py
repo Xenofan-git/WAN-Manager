@@ -62,6 +62,12 @@ EVENTS_DB: Path = Path(
         f"/var/lib/{PROJECT_NAME}/failover-metrics-collector/failover-events.db",
     )
 )
+AUTH_FILE: Path = Path(os.environ.get(
+    "FAILOVER_WEB_AUTH_FILE", f"/etc/{PROJECT_NAME}/web-auth.json"
+))
+WAN_MODE_FILE: Path = Path(os.environ.get(
+    "FAILOVER_WEB_WAN_MODE_FILE", f"/var/lib/{PROJECT_NAME}/selection-mode"
+))
 # Base config: static, read-only for the web app (used to display the
 # effective defaults). The UI never writes this file.
 CONFIG_PATH: Path = Path(
@@ -207,7 +213,7 @@ CSRF_COOKIE_SECURE: bool = os.environ.get("FAILOVER_WEB_CSRF_COOKIE_SECURE", "1"
 # ---------------------------------------------------------------------------
 
 MANUAL_ACTION_MAX_AGE_SECONDS: int = 30  # daemon ignores older requests
-ALLOWED_MANUAL_ACTIONS: tuple[str, ...] = ("failback", "force_failover")
+ALLOWED_MANUAL_ACTIONS: tuple[str, ...] = ("failback", "force_failover", "select_auto", "select_primary", "select_backup")
 
 # ---------------------------------------------------------------------------
 # Diag tools whitelist

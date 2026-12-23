@@ -56,6 +56,8 @@ def fixtures_dir(tmp_path: Path, monkeypatch) -> Path:
     from web.middleware import audit_log as _audit_log
     monkeypatch.setattr(_audit_log, "_logger", None)
     monkeypatch.setattr(cfg, "STATE_DIR", state_dir)
+    monkeypatch.setattr(cfg, "WAN_MODE_FILE", tmp_path / "selection-mode")
+    monkeypatch.setattr(cfg, "AUTH_FILE", tmp_path / "web-auth.json")
     monkeypatch.setattr(cfg, "CONNECTION_METRICS_FILE", state_dir / "connection_metrics")
     monkeypatch.setattr(cfg, "WAN_QUALITY_PROM_FILE", prom_file)
     monkeypatch.setattr(cfg, "EVENTS_DB", events_db)
@@ -183,7 +185,7 @@ def events_db(fixtures_dir: Path) -> Path:
 def client(fresh_state: Path):
     """Flask test-client bound to fresh_state fixtures."""
     from web.app import create_app
-    app = create_app()
+    app = create_app(require_auth=False)
     app.config["TESTING"] = True
     with app.test_client() as c:
         yield c
@@ -193,7 +195,7 @@ def client(fresh_state: Path):
 def client_no_state(fixtures_dir: Path):
     """Flask test-client where the state files do not exist (freshness=missing)."""
     from web.app import create_app
-    app = create_app()
+    app = create_app(require_auth=False)
     app.config["TESTING"] = True
     with app.test_client() as c:
         yield c

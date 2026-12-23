@@ -96,7 +96,7 @@ def test_index_renders_placeholder(client):
     resp = client.get("/")
     assert resp.status_code == 200
     # The dashboard's <title> reflects the project name + a CSRF meta tag.
-    assert b"<title>linux-dual-wan-failover</title>" in resp.data
+    assert b"<title>WAN Manager</title>" in resp.data
     assert b'<meta name="csrf-token"' in resp.data
 
 

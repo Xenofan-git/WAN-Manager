@@ -243,11 +243,16 @@ install_web_app() {
     # (static/vendor/htmx.min.js) survive a re-install.
     install -d -m 755 "${web_lib}/src"
     cp -r "${REPO_ROOT}/src/web" "${web_lib}/src/"
-    if [[ ! -d "${web_lib}/venv" ]]; then
-        python3 -m venv "${web_lib}/venv"
-    fi
-    "${web_lib}/venv/bin/pip" install --quiet --upgrade pip
-    "${web_lib}/venv/bin/pip" install --quiet -r "${REPO_ROOT}/src/web/requirements.txt"
+    (
+        umask 022
+        if [[ ! -d "${web_lib}/venv" ]]; then
+            python3 -m venv "${web_lib}/venv"
+        fi
+        "${web_lib}/venv/bin/pip" install --quiet --upgrade pip
+        "${web_lib}/venv/bin/pip" install --quiet -r "${REPO_ROOT}/src/web/requirements.txt"
+    )
+    # Application and dependencies contain public code, never profiles or credentials.
+    chmod -R a+rX "${web_lib}/src/web" "${web_lib}/venv"
     echo "Web-UI venv ready: ${web_lib}/venv"
 }
 
@@ -299,6 +304,13 @@ install_web_ui() {
     ensure_wan_state_group
     ensure_failover_web_user
     install_web_app
+    if [[ ! -s "${ETC_DIR}/web-auth.json" ]]; then
+        echo "WAN Manager panel is locked until an administrator is configured."
+        echo "Run: sudo ${LIB_DIR}/web/venv/bin/python ${LIB_DIR}/web/src/web/set-admin.py"
+        if [[ -t 0 && -t 1 && "$ETC_DIR" == "/etc/linux-dual-wan-failover" ]]; then
+            "${LIB_DIR}/web/venv/bin/python" "${LIB_DIR}/web/src/web/set-admin.py"
+        fi
+    fi
     install_web_helper
     install_web_systemd
 }

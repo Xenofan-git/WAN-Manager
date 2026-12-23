@@ -41,6 +41,7 @@ from . import config
 from .alerts import dispatcher
 from .diag import runner as diag_runner
 from .middleware import audit_log
+from .middleware.auth import install_auth
 from .middleware.csrf import csrf_protect, init_csrf
 from .middleware.rate_limit import rate_limit
 from .middleware.sse_limit import reserve_slot as reserve_sse_slot
@@ -101,7 +102,7 @@ def _anti_flapping_remaining_seconds() -> int:
     return max(0, delay - elapsed)
 
 
-def create_app() -> Flask:
+def create_app(*, require_auth: bool = True) -> Flask:
     if not config.CSRF_ALLOWED_HOSTS:
         raise RuntimeError(
             "FAILOVER_WEB_CSRF_HOSTS resolved to an empty tuple — refusing to "
@@ -129,6 +130,8 @@ def create_app() -> Flask:
         app.logger.addHandler(logging.StreamHandler())
         app.logger.setLevel(logging.INFO)
 
+    if require_auth:
+        install_auth(app)
     init_csrf(app)
 
     def _try_reserve_sse() -> tuple[object, ResponseReturnValue | None]:
@@ -203,8 +206,24 @@ def create_app() -> Flask:
             limit = int(request.args.get("limit", "1000"))
         except ValueError:
             limit = 1000
-        events = events_reader.list_events(days=days, limit=limit)
+        try:
+            events = events_reader.list_events(days=days, limit=limit)
+        except events_reader.HistoryUnavailable:
+            return jsonify({"error": "history_unavailable"}), 503
         return jsonify({"days": days, "count": len(events), "events": events})
+
+    @app.post("/api/mode/<mode>")
+    @csrf_protect
+    @rate_limit("selection_mode", max_calls=3, per_seconds=10)
+    def api_mode(mode: str) -> ResponseReturnValue:
+        if mode not in ("auto", "primary", "backup"):
+            return jsonify({"error": "invalid_mode"}), 400
+        if mode == "backup" and state_reader.quota_hard_block_active():
+            return jsonify({"error": "backup_quota_blocked"}), 409
+        result = manual_action_writer.submit_action("select_" + mode)
+        audit_log.emit("selection_mode", result="submitted" if result["submitted"] else "error",
+                       payload={"mode": mode, "request_id": result["request_id"]})
+        return jsonify({"status": "submitted", "mode": mode, "request_id": result["request_id"]}), 202 if result["submitted"] else 503
 
     @app.post("/api/failback")
     @csrf_protect

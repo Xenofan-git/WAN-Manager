@@ -28,6 +28,8 @@ source "${LIB_DIR}/config.sh" || {
     exit 1
 }
 load_failover_config
+# shellcheck source=../lib/selection.sh
+source "${LIB_DIR}/selection.sh" || exit 1
 
 FAILOVER_SCRIPT="${FAILOVER_SCRIPT:-/usr/local/lib/linux-dual-wan-failover/services/failover-monitor.sh}"
 PRIMARY_IFACE="${PRIMARY_IFACE:-eth0}"
@@ -121,6 +123,7 @@ wait_for_link_down() {
 }
 
 trigger_instant_failover() {
+    [[ "$(read_wan_mode)" == "auto" ]] || return 0
     local interface=$1
     local event=$2
 

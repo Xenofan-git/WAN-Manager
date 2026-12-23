@@ -49,6 +49,8 @@ class FailoverSnapshot:
     prom_age_seconds: int
     thresholds: dict[str, int] = field(default_factory=dict)
     quota_hard_block: bool = False
+    selection_mode: str = "auto"
+    actual_wan: str = "unavailable"
 
 
 # ---------------------------------------------------------------------------
@@ -153,6 +155,24 @@ def quota_hard_block_active() -> bool:
         return False
 
 
+def selection_mode() -> str:
+    try:
+        mode = config.WAN_MODE_FILE.read_text().strip()
+    except OSError:
+        return "auto"
+    return mode if mode in ("auto", "primary", "backup") else "auto"
+
+
+def actual_wan(data: dict[str, Any]) -> str:
+    # Old daemons lack this file; preserve their snapshot compatibility.
+    path = config.STATE_DIR / "actual_wan"
+    try:
+        mode = path.read_text().strip()
+    except OSError:
+        mode = str(data.get("current_wan", "unavailable"))
+    return mode if mode in ("primary", "backup") else "unavailable"
+
+
 def _empty_snapshot(state_age: int, prom_age: int) -> FailoverSnapshot:
     primary = config.PRIMARY_IFACE
     backup = config.BACKUP_IFACE
@@ -171,6 +191,7 @@ def _empty_snapshot(state_age: int, prom_age: int) -> FailoverSnapshot:
         prom_age_seconds=prom_age,
         thresholds={},
         quota_hard_block=quota_hard_block_active(),
+        selection_mode=selection_mode(),
     )
 
 
@@ -203,11 +224,12 @@ def read_snapshot() -> FailoverSnapshot:
         prom = {}
 
     def build(iface: str, role: str) -> InterfaceMetrics:
-        cnt = counters.get(iface, {}) if isinstance(counters.get(iface), dict) else {}
+        cnt = counters.get(iface, counters.get(role, {}))
+        cnt = cnt if isinstance(cnt, dict) else {}
         p = prom.get(iface, {})
         return InterfaceMetrics(
             interface=iface,
-            score=_as_int(scores.get(iface)),
+            score=_as_int(scores.get(iface, data.get(f"{role}_score"))),
             failures=_as_int(cnt.get("failures")),
             recoveries=_as_int(cnt.get("recoveries")),
             latency_ms=p.get("latency_milliseconds"),
@@ -235,6 +257,8 @@ def read_snapshot() -> FailoverSnapshot:
     return FailoverSnapshot(
         timestamp=_as_int(data.get("timestamp"), default=0) or 0,
         current_wan=str(data.get("current_wan", "N/A")),
+        actual_wan=actual_wan(data),
+        selection_mode=selection_mode(),
         primary_interface=primary,
         backup_interface=backup,
         interfaces=interfaces,
@@ -253,6 +277,8 @@ def snapshot_to_dict(snap: FailoverSnapshot) -> dict[str, Any]:
     return {
         "timestamp": snap.timestamp,
         "current_wan": snap.current_wan,
+        "actual_wan": snap.actual_wan,
+        "selection_mode": snap.selection_mode,
         "primary_interface": snap.primary_interface,
         "backup_interface": snap.backup_interface,
         "freshness": snap.freshness,
