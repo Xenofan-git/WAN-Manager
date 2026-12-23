@@ -42,6 +42,14 @@ def pytest_configure(config):
             )
 
 
+@pytest.fixture(autouse=True)
+def _interface_fixture(monkeypatch):
+    from web import config as cfg
+    monkeypatch.setattr(cfg, "PRIMARY_IFACE", "eth0")
+    monkeypatch.setattr(cfg, "BACKUP_IFACE", "lte0")
+    monkeypatch.setattr(cfg, "DIAG_INTERFACES", ("eth0", "lte0"))
+
+
 @pytest.fixture()
 def fixtures_dir(tmp_path: Path, monkeypatch) -> Path:
     """Create a writable wan-state directory and re-point config paths."""

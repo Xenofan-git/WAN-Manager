@@ -4,12 +4,13 @@ The Web-UI ships in `src/web/`. It is a Flask + gunicorn dashboard
 that visualises `failover-monitor` state and exposes operator buttons for
 manual failback, force-failover, restart-monitor, and config-editing.
 
-> **Authentication is intentionally absent.** The web app is meant to sit
-> behind a reverse proxy on a LAN-only host. The defence-in-depth layers
-> are: network boundary (reverse proxy with IP allowlist), CSRF token +
-> Origin/Referer check, per-IP rate-limit, JSON-Lines audit log,
-> alerting on every mutation, and a daemon-side anti-flapping cooldown.
-> If you need authentication, terminate it in your reverse proxy.
+> **Authentication is required in WAN Manager.** Set an administrator
+> during the interactive installation or run the root-only setup command below.
+> The dashboard and API deny anonymous access. For LAN/Tailnet use, terminate
+> TLS in a reverse proxy with an IP allowlist; never expose the HTTP backend.
+> CSRF and Origin checks, rate limits, audit logging, and route protection remain.
+>
+> `sudo /usr/local/lib/linux-dual-wan-failover/web/venv/bin/python /usr/local/lib/linux-dual-wan-failover/web/src/web/set-admin.py`
 
 ## Prerequisites
 
@@ -130,23 +131,10 @@ uses:
 | `PUT /api/config` (success) | `INFO_FAILOVER` |
 | `PUT /api/config` (installed but restart failed) | `WARN_FAILOVER` |
 
-## 5. Drop the HTMX vendor file
+## 5. Bundled HTMX asset
 
-The dashboard expects `htmx.min.js` in
-`/usr/local/lib/linux-dual-wan-failover/web/src/web/static/vendor/`. The
-installer leaves this empty so you can decide between an HTTPS download
-or an air-gapped offline copy. The repo's
-[`src/web/static/vendor/README.md`](../../src/web/static/vendor/README.md)
-has the details; the short version is:
-
-```bash
-sudo curl -fL -o /usr/local/lib/linux-dual-wan-failover/web/src/web/static/vendor/htmx.min.js \
-    https://unpkg.com/htmx.org@1.9.12/dist/htmx.min.js
-```
-
-Pin the version when you do this — the dashboard does not lock against a
-SHA. HTMX is stable, so an in-place upgrade rarely breaks anything; treat
-it like any other vendored dep and re-test.
+The installer copies the pinned asset alongside its license. No extra download
+or CDN is necessary. See [vendor manifest](../../src/web/static/vendor/README.md).
 
 ## 6. Reverse proxy
 
@@ -207,7 +195,7 @@ sudo systemctl status failover-web --no-pager
 Smoke test from the box:
 
 ```bash
-curl -s http://127.0.0.1:8091/health | jq .
+curl -s -u admin http://127.0.0.1:8091/health | jq .
 # {
 #   "freshness": "fresh",
 #   "prom_age_seconds": 2,
@@ -219,7 +207,7 @@ curl -s http://127.0.0.1:8091/health | jq .
 Smoke test from a LAN client (replace the hostname):
 
 ```bash
-curl -s https://failover.local/api/state | jq '.current_wan, .freshness'
+curl -s -u admin https://failover.local/api/state | jq '.current_wan, .freshness'
 # "primary"
 # "fresh"
 ```
@@ -228,7 +216,9 @@ curl -s https://failover.local/api/state | jq '.current_wan, .freshness'
 
 Open `https://<your-hostname>/` in a browser. The dashboard polls
 `/api/state-html` every 5 s, renders interface cards with score / latency
-/ loss / DNS / HTTP metrics, and surfaces three operator buttons:
+/ loss / DNS / HTTP metrics, and surfaces persistent Automatic / Primary / Backup mode controls. The
+actual kernel-selected route is shown separately from the preferred mode.
+One-time actions remain under the expandable service controls:
 
 - **Manual Failback** — only valid when the daemon is currently on backup.
 - **Force Failover** — only valid when the daemon is currently on primary.

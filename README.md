@@ -1,3 +1,9 @@
+# WAN Manager
+
+[Русское руководство](docs/WAN-MANAGER-RU.md) · [English guide](docs/WAN-MANAGER-EN.md)
+
+Fork of the MIT-licensed Linux Dual WAN Failover project, with persistent manual/automatic mode, authenticated dashboard and corrected route/history reporting. Upstream documentation follows.
+
 # Linux Dual-WAN Failover
 
 ![CI](https://github.com/fidpa/linux-dual-wan-failover/actions/workflows/ci.yml/badge.svg)

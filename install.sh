@@ -344,7 +344,7 @@ EOF
 
   4. Optional Web-UI (installed):
        sudo systemctl enable --now failover-web.service
-       curl -s http://127.0.0.1:8091/health | jq .
+       curl -s -u admin http://127.0.0.1:8091/health | jq .
 
      The service binds to 127.0.0.1 by design — terminate TLS and limit
      access via a reverse proxy. See systemd/failover-web.nginx.example
