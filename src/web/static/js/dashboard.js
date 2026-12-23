@@ -234,3 +234,8 @@
     });
   });
 })();
+
+// An expired session should return to the styled sign-in instead of a native prompt.
+document.addEventListener('htmx:responseError', function(event) {
+  if (event.detail.xhr && event.detail.xhr.status === 401) window.location.assign('/login');
+});

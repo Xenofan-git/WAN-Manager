@@ -26,9 +26,9 @@ def test_protected_dashboard_and_mode(fresh_state):
         "username": "admin", "password_hash": generate_password_hash("synthetic-panel-password"),
     }))
     with create_app().test_client() as client:
-        assert client.get("/").status_code == 401
+        assert client.get("/").status_code == 302
         assert client.get("/api/state", headers=_auth("bad")).status_code == 401
-        assert client.get("/", headers=_auth()).status_code == 200
+        assert client.get("/api/state", headers=_auth()).status_code == 200
         assert client.post("/api/mode/backup", headers=_auth()).status_code == 403
         token = client.get_cookie(CSRF_COOKIE_NAME).value
         headers = {**_auth(), CSRF_HEADER_NAME: token, "Origin": "http://localhost"}

@@ -303,6 +303,17 @@ install_web_ui() {
     fi
     ensure_wan_state_group
     ensure_failover_web_user
+    if [[ ! -e "${ETC_DIR}/web-session.key" ]]; then
+        local session_tmp
+        session_tmp=$(mktemp "${ETC_DIR}/.web-session.XXXXXX")
+        if ! python3 -c 'import secrets,sys;sys.stdout.buffer.write(secrets.token_bytes(32))' > "$session_tmp" ||
+           ! chown root:failover-web "$session_tmp" || ! chmod 0640 "$session_tmp" ||
+           ! mv -T "$session_tmp" "${ETC_DIR}/web-session.key"; then
+            rm -f "$session_tmp"
+            echo "FATAL: could not initialize session signing key" >&2
+            exit 1
+        fi
+    fi
     install_web_app
     if [[ ! -s "${ETC_DIR}/web-auth.json" ]]; then
         echo "WAN Manager panel is locked until an administrator is configured."

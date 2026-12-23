@@ -1,7 +1,11 @@
 {% extends "base.html.j2" %}
 
 {% block content %}
-<header><h1>WAN Manager</h1></header>
+<header><h1>WAN Manager</h1>{% if session.get("wan_manager_user") %}
+    <form method="post" action="{{ url_for('wan_logout') }}">
+      <input type="hidden" name="csrf_token" value="{{ g.csrf_token }}">
+      <button class="btn-secondary" type="submit">Выйти</button>
+    </form>{% endif %}</header>
 <section class="state-panel"
          hx-get="/api/state-html"
          hx-trigger="load, every 5s"

@@ -65,6 +65,9 @@ EVENTS_DB: Path = Path(
 AUTH_FILE: Path = Path(os.environ.get(
     "FAILOVER_WEB_AUTH_FILE", f"/etc/{PROJECT_NAME}/web-auth.json"
 ))
+SESSION_KEY_FILE: Path = Path(os.environ.get(
+    "FAILOVER_WEB_SESSION_KEY_FILE", f"/etc/{PROJECT_NAME}/web-session.key"
+))
 WAN_MODE_FILE: Path = Path(os.environ.get(
     "FAILOVER_WEB_WAN_MODE_FILE", f"/var/lib/{PROJECT_NAME}/selection-mode"
 ))

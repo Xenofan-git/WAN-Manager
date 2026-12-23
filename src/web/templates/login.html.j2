@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#11161c">
+  <title>Вход · WAN Manager</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/failover.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/login.css') }}">
+</head>
+<body class="login-page">
+  <main class="login-shell">
+    <article class="login-card">
+      <div class="login-brand">
+        <div class="login-mark" aria-hidden="true">
+          <svg width="32" height="32" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M5 10h20m-6-5 6 5-6 5M27 22H7m6-5-6 5 6 5" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div><h1>WAN Manager</h1><p>Управление интернет-каналами</p></div>
+      </div>
+      <div class="login-intro">
+        <h2>Вход в панель</h2>
+        <p>Введите данные администратора.</p>
+      </div>
+      {% if error %}<div class="login-alert" role="alert">{{ error }}</div>{% endif %}
+      {% if not locked %}
+      <form class="login-form" method="post" action="{{ url_for('wan_login') }}">
+        <input type="hidden" name="csrf_token" value="{{ g.csrf_token }}">
+        <label for="username">Логин</label>
+        <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="128" required autofocus placeholder="Введите логин">
+        <label for="password">Пароль</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" maxlength="1024" required placeholder="Введите пароль">
+        <button class="login-button" type="submit">Войти <span aria-hidden="true">→</span></button>
+      </form>
+      {% endif %}
+      <div class="login-foot"><span aria-hidden="true" class="login-dot"></span> Защищённая панель управления</div>
+    </article>
+    <p class="login-caption">WAN Manager · Linux Dual WAN</p>
+  </main>
+</body>
+</html>

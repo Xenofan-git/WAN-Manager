@@ -6,7 +6,7 @@ manual failback, force-failover, restart-monitor, and config-editing.
 
 > **Authentication is required in WAN Manager.** Set an administrator
 > during the interactive installation or run the root-only setup command below.
-> The dashboard and API deny anonymous access. For LAN/Tailnet use, terminate
+> The dashboard uses a styled login page and signed, expiring HTTPS-only browser sessions. The API continues to accept explicit Basic credentials. The dashboard and API deny anonymous access. For LAN/Tailnet use, terminate
 > TLS in a reverse proxy with an IP allowlist; never expose the HTTP backend.
 > CSRF and Origin checks, rate limits, audit logging, and route protection remain.
 >

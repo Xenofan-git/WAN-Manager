@@ -66,6 +66,8 @@ def fixtures_dir(tmp_path: Path, monkeypatch) -> Path:
     monkeypatch.setattr(cfg, "STATE_DIR", state_dir)
     monkeypatch.setattr(cfg, "WAN_MODE_FILE", tmp_path / "selection-mode")
     monkeypatch.setattr(cfg, "AUTH_FILE", tmp_path / "web-auth.json")
+    monkeypatch.setattr(cfg, "SESSION_KEY_FILE", tmp_path / "web-session.key")
+    cfg.SESSION_KEY_FILE.write_bytes(b"x" * 32)
     monkeypatch.setattr(cfg, "CONNECTION_METRICS_FILE", state_dir / "connection_metrics")
     monkeypatch.setattr(cfg, "WAN_QUALITY_PROM_FILE", prom_file)
     monkeypatch.setattr(cfg, "EVENTS_DB", events_db)

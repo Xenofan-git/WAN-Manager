@@ -130,9 +130,9 @@ def create_app(*, require_auth: bool = True) -> Flask:
         app.logger.addHandler(logging.StreamHandler())
         app.logger.setLevel(logging.INFO)
 
+    init_csrf(app)
     if require_auth:
         install_auth(app)
-    init_csrf(app)
 
     def _try_reserve_sse() -> tuple[object, ResponseReturnValue | None]:
         """Reserve an SSE slot or return a 429 response."""
