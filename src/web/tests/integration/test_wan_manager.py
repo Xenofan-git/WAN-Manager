@@ -79,6 +79,8 @@ def test_russian_dashboard_and_state_updates(client, fresh_state):
     assert client.get("/api/state").get_json()["actual_wan"] == "primary"
 
 def test_russian_missing_state(client):
+    config.CONNECTION_METRICS_FILE.unlink()
+    config.WAN_QUALITY_PROM_FILE.unlink()
     state = client.get("/api/state-html").get_data(as_text=True)
     assert "Мониторинг не активен" in state
     assert "Нет данных" in state
